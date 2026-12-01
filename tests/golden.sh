@@ -1,13 +1,11 @@
 #!/bin/sh
-# Golden tests: capture the compiler's current output for every test source
-# and diff later runs against it. Safety net for refactoring the parser.
+# Golden-тесты сохраняют текущий вывод compiler для каждого исходного файла
+# и сравнивают с ним последующие запуски.
 #
-#   tests/golden.sh update   (re)record expected output into tests/golden/
-#   tests/golden.sh check    run all tests and diff against tests/golden/ (default)
-#
-# Each golden file holds the exit code and the full stdout of build/compiler
-# (the tree printer and error messages all go to stdout). Re-run update only
-# when an output change is intentional.
+#   tests/golden.sh check                 проверить все тесты
+#   tests/golden.sh check positive/03*   проверить выбранные тесты
+#   tests/golden.sh update                обновить ожидаемый вывод
+#   GOLDEN_VERBOSE=1 tests/golden.sh     напечатать PASS для каждого теста
 
 set -u
 
@@ -16,10 +14,11 @@ binary="$root/build/compiler"
 golden="$root/tests/golden"
 
 mode="${1:-check}"
+pattern="${2:-}"
 case "$mode" in
 update|check) ;;
 *)
-    echo "usage: tests/golden.sh [update|check]" >&2
+    echo "usage: tests/golden.sh [update|check] [relative-test-pattern]" >&2
     exit 2
     ;;
 esac
@@ -36,16 +35,21 @@ trap 'rm -f "$tmp_actual" "$tmp_expected"' EXIT
 total=0
 failures=0
 
-# Every tests/<group>/<name>.txt, with the golden directory itself excluded.
+# Берём все тесты tests/<group>/<name>.txt, исключая сами golden-файлы.
 sources="$(find "$root/tests" -type d -name golden -prune -o -type f -name '*.txt' -print | sort)"
 
 for source in $sources; do
-    total=$((total + 1))
     relative="${source#$root/tests/}"
+    if [ -n "$pattern" ] && ! printf '%s\n' "$relative" | grep -E "$pattern" > /dev/null 2>&1; then
+        continue
+    fi
+
+    total=$((total + 1))
     golden_file="$golden/${relative%.txt}.golden"
 
+    # Код 1 для semantic error является частью ожидаемого результата.
     exit_code=0
-    actual="$("$binary" "$source" 2>&1)" || exit_code=$?
+    actual="$("$binary" "$source" --dump-ast 2>&1)" || exit_code=$?
 
     if [ "$mode" = update ]; then
         mkdir -p "$(dirname "$golden_file")"
@@ -77,8 +81,15 @@ for source in $sources; do
         echo "FAIL $relative"
         diff -u "$tmp_expected" "$tmp_actual" | head -30
         failures=$((failures + 1))
+    elif [ "${GOLDEN_VERBOSE:-0}" = 1 ]; then
+        echo "PASS $relative"
     fi
 done
+
+if [ "$total" -eq 0 ]; then
+    echo "no tests matched pattern: ${pattern:-<all>}" >&2
+    exit 2
+fi
 
 if [ "$mode" = update ]; then
     echo "done: $total golden file(s) written to ${golden#$root/}"

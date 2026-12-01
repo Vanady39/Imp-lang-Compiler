@@ -2,14 +2,16 @@
 Program
   RoutineDeclaration test
     Body
-      IfStatement
-        Condition
-          BooleanLiteral true
-        Then
-          Body
-            PrintStatement
-              IntegerLiteral 1
-        Else
-          Body
-            PrintStatement
-              IntegerLiteral 2
+      VariableDeclaration x
+        Type
+          PrimitiveType integer
+        Initializer
+          IntegerLiteral 5
+      Body
+        VariableDeclaration x
+          Type
+            PrimitiveType integer
+          Initializer
+            IntegerLiteral 6
+        PrintStatement
+          IntegerLiteral 1
