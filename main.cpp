@@ -13,7 +13,7 @@ int main(int argc, char** argv) {
     Stage stage = Stage::Codegen;
     const auto usage = [] {
         cerr << "Usage: compiler <source-file> [-o <output>] [--lexer | --parser | --semantic | --codegen]\n";
-        cerr << "       compiler <source-file> [-o <output>] [--emit-llvm | --dump-ast]\n";
+        cerr << "       compiler <source-file> [-o <output>] [--emit-llvm | --dump-ast | --dump-syntax | --check-semantics]\n";
         cerr << "Default mode is codegen.\n";
         return 1;
     };
@@ -47,21 +47,25 @@ int main(int argc, char** argv) {
             kind = OutputKind::LlvmIr;
         } else if (arg == "--dump-ast" && kind == OutputKind::Bitcode) {
             kind = OutputKind::Ast;
+        } else if (arg == "--dump-syntax" && kind == OutputKind::Bitcode) {
+            kind = OutputKind::Syntax;
+        } else if (arg == "--check-semantics" && kind == OutputKind::Bitcode) {
+            kind = OutputKind::Semantics;
         } else if (!arg.starts_with('-') && source.empty()) {
             source = arg;
         } else {
             return usage();
         }
     }
-    if (source.empty()) return usage();
+    const bool writesFile = kind == OutputKind::Bitcode || kind == OutputKind::LlvmIr;
+    if (source.empty() || (!writesFile && !output.empty())) return usage();
     if (stage == Stage::Lexer) {
         return runSourceFile(source, output, OutputKind::Bitcode, stage);
     }
     if (stage == Stage::Parser || stage == Stage::Semantic) {
         return runSourceFile(source, output, OutputKind::Ast, stage);
     }
-    if (kind == OutputKind::Ast) return runSourceFile(source, output, OutputKind::Ast, stage);
-    if (output.empty()) {
+    if (output.empty() && writesFile) {
         auto path = filesystem::path(source);
         const char* extension = ".bc";
         if (kind == OutputKind::LlvmIr) {
