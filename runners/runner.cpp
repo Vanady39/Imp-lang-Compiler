@@ -16,33 +16,22 @@
 
 using namespace std;
 
-namespace {
-
-void printDiagnostics(const vector<string>& errors) {
-    for (const auto& error : errors) {
-        cout << error << '\n';
+// Печать потока токенов после лексического анализатора.
+static void printTokens(const vector<Token>& tokens) {
+    for (const Token& token : tokens) {
+        cout << tokenName(token.code);
+        if (token.code == tokenIdentifier) {
+            cout << " '" << token.ID << "'";
+        } else if (token.code == tokenIntegerLiteral) {
+            cout << " " << token.intValue;
+        } else if (token.code == tokenRealLiteral) {
+            cout << " " << token.realValue;
+        }
+        cout << " @" << token.span.lineNum << ':' << token.span.posBegin << '\n';
     }
 }
 
-void printSyntaxResult(const Program& program) {
-    cout << "AST after parsing\n";
-    printProgram(&program);
-}
-
-void printAnalysisResult(string_view stage, const vector<string>& errors) {
-    cout << stage << ": ";
-    if (errors.empty()) {
-        cout << "passed\n";
-    } else {
-        cout << "failed (" << errors.size()
-             << (errors.size() == 1 ? " error)\n" : " errors)\n");
-        printDiagnostics(errors);
-    }
-}
-
-} // namespace
-
-int runSourceFile(const string& path, const string& output, OutputKind kind) {
+int runSourceFile(const string& path, const string& output, OutputKind kind, Stage stage) {
     ifstream input(path);
     if (!input.is_open()) {
         cout << "Cannot open file" << endl;
@@ -59,43 +48,43 @@ int runSourceFile(const string& path, const string& output, OutputKind kind) {
 
     unique_ptr<ILexer> lexer = makeLexer(source);
     vector<Token> tokens = lexer->GetBuffer(path);
-    const vector<string>& lexerErrors = lexer->GetErrors();
-    const bool reportsAnalysis = kind == OutputKind::Syntax || kind == OutputKind::Semantics;
-    if (reportsAnalysis && !lexerErrors.empty()) {
-        printAnalysisResult("Lexical analysis", lexerErrors);
-        return 1;
+
+    if (stage == Stage::Lexer) {
+        printTokens(tokens);
+        for (const string& error : lexer->GetErrors()) {
+            cout << error << endl;
+        }
+        return lexer->GetErrors().empty() ? 0 : 1;
     }
 
     unique_ptr<IParser> parser = makeParser(tokens);
     unique_ptr<Program> program = parser->parseProgram();
+
+    const vector<string>& lexerErrors = lexer->GetErrors();
     const vector<string>& parserErrors = parser->GetErrors();
 
-    if (reportsAnalysis && !parserErrors.empty()) {
-        printAnalysisResult("Syntax analysis", parserErrors);
+    for (size_t i = 0; i < lexerErrors.size(); i++) {
+        cout << lexerErrors[i] << endl;
+    }
+    for (size_t i = 0; i < parserErrors.size(); i++) {
+        cout << parserErrors[i] << endl;
+    }
+
+    if (lexerErrors.size() > 0 || parserErrors.size() > 0) {
         return 1;
     }
 
-    printDiagnostics(lexerErrors);
-    printDiagnostics(parserErrors);
-
-    if (!lexerErrors.empty() || !parserErrors.empty()) {
-        return 1;
-    }
-
-    if (kind == OutputKind::Syntax) {
-        printAnalysisResult("Syntax analysis", parserErrors);
-        printSyntaxResult(*program);
+    if (stage == Stage::Parser) {
+        printProgram(program.get());
         return 0;
     }
 
     unique_ptr<IChecker> checker = makeChecker();
     checker->check(*program);
     const vector<string>& semanticErrors = checker->get_errors();
-    if (kind == OutputKind::Semantics) {
-        printAnalysisResult("Semantic analysis", semanticErrors);
-        return semanticErrors.empty() ? 0 : 1;
+    for (size_t i = 0; i < semanticErrors.size(); i++) {
+        cout << semanticErrors[i] << endl;
     }
-    printDiagnostics(semanticErrors);
 
     if (!semanticErrors.empty()) {
         return 1;
@@ -103,6 +92,11 @@ int runSourceFile(const string& path, const string& output, OutputKind kind) {
 
     unique_ptr<IOptimizer> optimizer = makeOptimizer();
     optimizer->optimize(*program);
+
+    if (stage == Stage::Semantic) {
+        printProgram(program.get());
+        return 0;
+    }
 
     if (kind == OutputKind::Ast) {
         printProgram(program.get());

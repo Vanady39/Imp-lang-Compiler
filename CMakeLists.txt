@@ -59,7 +59,8 @@ target_link_libraries(parser
         lexer
 )
 
-add_library(compiler_runner STATIC
+add_executable(compiler
+    main.cpp
     codegen/bitcode.cpp
     codegen/entry.cpp
     codegen/expression.cpp
@@ -70,34 +71,20 @@ add_library(compiler_runner STATIC
     runners/ast_printers/ast_printer.cpp
 )
 
-target_link_libraries(compiler_runner
+target_link_libraries(compiler
     PRIVATE
         parser
         semantic
 )
-target_include_directories(compiler_runner PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_include_directories(compiler_runner SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
+target_include_directories(compiler SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
 if(TARGET LLVM)
-    target_link_libraries(compiler_runner PRIVATE LLVM)
+    target_link_libraries(compiler PRIVATE LLVM)
 elseif(TARGET LLVM-C)
-    target_link_libraries(compiler_runner PRIVATE LLVM-C)
+    target_link_libraries(compiler PRIVATE LLVM-C)
 else()
     llvm_map_components_to_libnames(LLVM_LIBRARIES analysis bitwriter core irreader)
-    target_link_libraries(compiler_runner PRIVATE ${LLVM_LIBRARIES})
+    target_link_libraries(compiler PRIVATE ${LLVM_LIBRARIES})
 endif()
-
-add_executable(compiler main.cpp)
-target_link_libraries(compiler PRIVATE compiler_runner)
-
-function(add_stage_runner target output_kind)
-    add_executable(${target} runners/stage_main.cpp)
-    target_compile_definitions(${target} PRIVATE IMP_RUNNER_OUTPUT=OutputKind::${output_kind})
-    target_link_libraries(${target} PRIVATE compiler_runner)
-endfunction()
-
-add_stage_runner(syntax_runner Syntax)
-add_stage_runner(semantic_runner Semantics)
-add_stage_runner(optimizer_runner Ast)
 
 include(CTest)
 if(BUILD_TESTING)
