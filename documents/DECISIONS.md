@@ -162,44 +162,77 @@ without an explicit type or initializer reports:
 
 `Semantic error (line N): cannot infer type of variable 'x'`
 
-## D. Current build and runner
+## D. Build and runner
 
-The repository has a minimal CMake build with three artifacts:
+The CMake build produces four artifacts:
 
 | Artifact | Source | Purpose |
 | --- | --- | --- |
 | `liblexer.a` | `lexer/lexer.cpp`, `lexer/reader.cpp`, `lexer/token_name_map.cpp` | Static library containing the lexer and reader implementation. |
-| `libparser.a` | `parser/parser.cpp` (tree classes in `parser/ast.h`) | Static library containing the syntax analyzer. |
-| `compiler` | `main.cpp` linked with `parser` and `lexer` | Reads one source file and prints its program tree, or the lexical and syntax errors. |
+| `libparser.a` | `parser/parser.cpp`, `parser/parser_stmt.cpp`, `parser/parser_expr.cpp` (tree classes in `parser/ast.h`) | Static library containing the syntax analyzer. |
+| `libsemantic.a` | `semantic/checker/**`, `semantic/optimizer/**`, `semantic/traversal/**` | Static library containing the semantic checker and the optimizer. |
+| `compiler` | `main.cpp` linked with `parser`, `semantic` and the codegen sources | Reads one source file and runs the pipeline up to the stage selected by a mode flag. |
 
-`compiler` currently stops after syntax analysis. It does not type-check,
-execute, or generate code, so its output is the program tree, not the program
-output annotated in the test sources.
-
-Configure and build from the repository root:
+CMake requires the LLVM development package (LLVM 15 or newer). If it is
+not found, pass its location explicitly:
 
 ```bash
-cmake -S . -B build
+cmake -S . -B build -DCMAKE_PREFIX_PATH="$(brew --prefix llvm)"   # macOS, Homebrew LLVM
 cmake --build build
 ```
 
-Run it on one test file:
+`build.sh` wraps the plain configure-and-build steps:
 
 ```bash
-./build/compiler tests/positive/13_forward_recursion.txt
+./build.sh                     # configure and build only
+./build.sh --all-tests         # configure, build and run ctest
+./build.sh tests/codegen.imp   # build and generate bitcode for one file
 ```
 
-Run it on all test files:
+### Mode flags
+
+Without a mode flag the compiler generates code. Each mode flag stops the
+pipeline at its stage and prints that stage's output:
+
+| Flag | Output | Exit code 1 on |
+| --- | --- | --- |
+| `--lexer` | token stream with positions `line:column` | lexer errors |
+| `--parser` | AST dump after syntax analysis | lexer or parser errors |
+| `--semantic` | AST dump after semantic analysis and optimization | any errors, including semantic ones |
+| `--codegen` | `.bc` file next to the source (default) | any errors, or failure to write the file |
+
+Codegen-only flags:
+
+| Flag | Effect |
+| --- | --- |
+| `-o <path>` | output file path (codegen mode only) |
+| `--emit-llvm` | write textual `.ll` instead of `.bc` |
+| `--dump-ast` | print the optimized AST (kept for the golden tests; same dump as `--semantic`) |
+
+Repeated mode flags and unknown flags print usage and exit with code 1.
+Full examples and sample output: `documents/MODES.md`.
+
+### Smoke test of every mode
 
 ```bash
-for f in tests/*/*.txt; do
-  echo "=== $f ==="
-  ./build/compiler "$f"
-done
+f=tests/positive/01_variables.txt
+./build/compiler "$f" --lexer     # tokens
+./build/compiler "$f" --parser    # AST before semantic analysis
+./build/compiler "$f" --semantic  # AST after semantic analysis and optimization
+./build/compiler "$f"             # codegen: writes tests/positive/01_variables.bc
+./build/compiler "$f" --emit-llvm # codegen: writes tests/positive/01_variables.ll
+```
+
+Test suites:
+
+```bash
+ctest --test-dir build --output-on-failure   # semantic_base, golden_tests, llvm_codegen
+tests/golden.sh check                        # golden AST dump comparison
 ```
 
 The negative tests contain semantic errors only, so they are syntactically
-valid and also produce a tree.
+valid: `--lexer` and `--parser` succeed on them, `--semantic` reports the
+errors.
 
 If the executable name changes later, update the `add_executable(...)` target in
 `CMakeLists.txt` and use the matching path under `build/`.

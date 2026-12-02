@@ -16,7 +16,22 @@
 
 using namespace std;
 
-int runSourceFile(const string& path, const string& output, OutputKind kind) {
+// Печать потока токенов после лексического анализатора.
+static void printTokens(const vector<Token>& tokens) {
+    for (const Token& token : tokens) {
+        cout << tokenName(token.code);
+        if (token.code == tokenIdentifier) {
+            cout << " '" << token.ID << "'";
+        } else if (token.code == tokenIntegerLiteral) {
+            cout << " " << token.intValue;
+        } else if (token.code == tokenRealLiteral) {
+            cout << " " << token.realValue;
+        }
+        cout << " @" << token.span.lineNum << ':' << token.span.posBegin << '\n';
+    }
+}
+
+int runSourceFile(const string& path, const string& output, OutputKind kind, Stage stage) {
     ifstream input(path);
     if (!input.is_open()) {
         cout << "Cannot open file" << endl;
@@ -33,6 +48,14 @@ int runSourceFile(const string& path, const string& output, OutputKind kind) {
 
     unique_ptr<ILexer> lexer = makeLexer(source);
     vector<Token> tokens = lexer->GetBuffer(path);
+
+    if (stage == Stage::Lexer) {
+        printTokens(tokens);
+        for (const string& error : lexer->GetErrors()) {
+            cout << error << endl;
+        }
+        return lexer->GetErrors().empty() ? 0 : 1;
+    }
 
     unique_ptr<IParser> parser = makeParser(tokens);
     unique_ptr<Program> program = parser->parseProgram();
@@ -51,6 +74,11 @@ int runSourceFile(const string& path, const string& output, OutputKind kind) {
         return 1;
     }
 
+    if (stage == Stage::Parser) {
+        printProgram(program.get());
+        return 0;
+    }
+
     unique_ptr<IChecker> checker = makeChecker();
     checker->check(*program);
     const vector<string>& semanticErrors = checker->get_errors();
@@ -64,6 +92,11 @@ int runSourceFile(const string& path, const string& output, OutputKind kind) {
 
     unique_ptr<IOptimizer> optimizer = makeOptimizer();
     optimizer->optimize(*program);
+
+    if (stage == Stage::Semantic) {
+        printProgram(program.get());
+        return 0;
+    }
 
     if (kind == OutputKind::Ast) {
         printProgram(program.get());
