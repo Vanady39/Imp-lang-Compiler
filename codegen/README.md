@@ -25,22 +25,10 @@ ctest --test-dir build --output-on-failure
 оптимизированное дерево. Опция -o задаёт путь к выходному файлу.
 В обоих режимах LLVM проверяет модуль перед записью.
 
-После сборки этапы можно запускать отдельными программами:
-
-```sh
-./build/syntax_runner tests/positive/03_if_else.txt
-./build/semantic_runner tests/positive/03_if_else.txt
-./build/semantic_runner tests/negative/15_readonly_loop_variable.txt
-./build/optimizer_runner tests/positive/03_if_else.txt
-```
-
-`syntax_runner` печатает AST после парсинга. `semantic_runner` печатает итог
-семантической проверки и сообщения об ошибках. `optimizer_runner` печатает AST
-после оптимизации. Каждый раннер выполняет этапы, необходимые для своего
-результата, и возвращает код 1 при ошибке.
-
-Флаги `compiler --dump-syntax`, `compiler --check-semantics` и
-`compiler --dump-ast` дают тот же вывод при передаче файла.
+Отдельные этапы запускаются флагами стадий: `compiler file.txt --lexer`
+печатает поток токенов, `--parser` — AST после парсинга, `--semantic` —
+AST после семантической проверки, `--codegen` (по умолчанию) — полный
+проход с записью bitcode или IR.
 
 Полученный исполняемый файл принимает имя подпрограммы и её скалярные
 аргументы. Для boolean в командной строке используются 0 и 1. Массивы
