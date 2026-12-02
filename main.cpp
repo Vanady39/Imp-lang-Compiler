@@ -11,7 +11,8 @@ int main(int argc, char** argv) {
     string output;
     OutputKind kind = OutputKind::Bitcode;
     const auto usage = [] {
-        cerr << "Usage: compiler <source-file> [-o <output>] [--emit-llvm | --dump-ast]\n";
+        cerr << "Usage: compiler <source-file> [-o <output>] [--emit-llvm]\n"
+             << "       compiler <source-file> --dump-syntax | --check-semantics | --dump-ast\n";
         return 1;
     };
     for (int i = 1; i < argc; ++i) {
@@ -22,14 +23,19 @@ int main(int argc, char** argv) {
             kind = OutputKind::LlvmIr;
         } else if (arg == "--dump-ast" && kind == OutputKind::Bitcode) {
             kind = OutputKind::Ast;
+        } else if (arg == "--dump-syntax" && kind == OutputKind::Bitcode) {
+            kind = OutputKind::Syntax;
+        } else if (arg == "--check-semantics" && kind == OutputKind::Bitcode) {
+            kind = OutputKind::Semantics;
         } else if (!arg.starts_with('-') && source.empty()) {
             source = arg;
         } else {
             return usage();
         }
     }
-    if (source.empty() || (kind == OutputKind::Ast && !output.empty())) return usage();
-    if (output.empty() && kind != OutputKind::Ast) {
+    const bool writesFile = kind == OutputKind::Bitcode || kind == OutputKind::LlvmIr;
+    if (source.empty() || (!writesFile && !output.empty())) return usage();
+    if (output.empty() && writesFile) {
         auto path = filesystem::path(source);
         const char* extension = ".bc";
         if (kind == OutputKind::LlvmIr) {

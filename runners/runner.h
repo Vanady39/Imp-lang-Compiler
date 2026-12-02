@@ -5,7 +5,7 @@
 
 using namespace std;
 
-enum class OutputKind { Bitcode, LlvmIr, Ast };
+enum class OutputKind { Bitcode, LlvmIr, Ast, Syntax, Semantics };
 
 int runSourceFile(const string& path, const string& output, OutputKind kind);
 
